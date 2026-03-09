@@ -4,258 +4,186 @@ import 'package:fintrack/src/models/transaction/transaction_request.dart';
 import 'package:fintrack/src/services/api/transaction_service.dart';
 import 'package:fintrack/src/utils/enums/transaction_type.dart';
 
-
 class TransactionProvider with ChangeNotifier {
   final TransactionService _transactionService;
 
-  TransactionProvider({required TransactionService transactionService})
-      : _transactionService = transactionService;
-
-  // State
-  bool _isLoading = false;
-  String? _error;
   List<TransactionResponse> _transactions = [];
   List<TransactionResponse> _filteredTransactions = [];
-  TransactionResponse? _selectedTransaction;
+  bool _isLoading = false;
+  String? _error;
 
-  // Filter state
-  String _searchQuery = '';
-  List<String> _selectedTypes = [];
-  List<int> _selectedCategories = [];
-  List<int> _selectedAccounts = [];
-  DateTime? _startDate;
-  DateTime? _endDate;
+  double _totalIncome = 0.0;
+  double _totalExpense = 0.0;
+  double _netBalance = 0.0;
+
+  TransactionProvider({
+    required TransactionService transactionService,
+    // Remove SecureStorage if not needed
+  }) : _transactionService = transactionService;
 
   // Getters
+  List<TransactionResponse> get transactions => _filteredTransactions;
+  List<TransactionResponse> get allTransactions => _transactions;
   bool get isLoading => _isLoading;
   String? get error => _error;
-  List<TransactionResponse> get transactions => _transactions;
-  List<TransactionResponse> get filteredTransactions => _filteredTransactions;
-  TransactionResponse? get selectedTransaction => _selectedTransaction;
+  double get totalIncome => _totalIncome;
+  double get totalExpense => _totalExpense;
+  double get netBalance => _netBalance;
 
-  // Filter getters
-  String get searchQuery => _searchQuery;
-  List<String> get selectedTypes => _selectedTypes;
-  List<int> get selectedCategories => _selectedCategories;
-  List<int> get selectedAccounts => _selectedAccounts;
-  DateTime? get startDate => _startDate;
-  DateTime? get endDate => _endDate;
-
-  // Actions
   Future<void> loadTransactions() async {
     _setLoading(true);
     _error = null;
 
     try {
       _transactions = await _transactionService.getUserTransactions();
-      _applyFilters();
-      notifyListeners();
+      _filteredTransactions = List.from(_transactions);
+      _calculateStats();
     } catch (e) {
-      _handleError(e);
+      _error = e.toString().replaceAll('Exception: ', '');
+      debugPrint('Error loading transactions: $e');
     } finally {
       _setLoading(false);
     }
   }
 
-  Future<void> createTransaction(TransactionRequest transaction) async {
+  Future<bool> createTransaction(TransactionRequest request) async {
     _setLoading(true);
     _error = null;
 
     try {
-      final newTransaction = await _transactionService.createTransaction(transaction);
+      final newTransaction = await _transactionService.createTransaction(request);
       _transactions.insert(0, newTransaction);
-      _applyFilters();
-      notifyListeners();
+      _filteredTransactions = List.from(_transactions);
+      _calculateStats();
+      return true;
     } catch (e) {
-      _handleError(e);
+      _error = e.toString().replaceAll('Exception: ', '');
+      debugPrint('Error creating transaction: $e');
+      return false;
     } finally {
       _setLoading(false);
     }
   }
 
-  Future<void> updateTransaction(int id, TransactionRequest transaction) async {
+  Future<bool> updateTransaction(int id, TransactionRequest request) async {
     _setLoading(true);
     _error = null;
 
     try {
-      final updatedTransaction = await _transactionService.updateTransaction(id, transaction);
+      final updatedTransaction = await _transactionService.updateTransaction(id, request);
       final index = _transactions.indexWhere((t) => t.id == id);
       if (index != -1) {
         _transactions[index] = updatedTransaction;
-        _applyFilters();
-        notifyListeners();
       }
+      _filteredTransactions = List.from(_transactions);
+      _calculateStats();
+      return true;
     } catch (e) {
-      _handleError(e);
+      _error = e.toString().replaceAll('Exception: ', '');
+      debugPrint('Error updating transaction: $e');
+      return false;
     } finally {
       _setLoading(false);
     }
   }
 
-  Future<void> deleteTransaction(int id) async {
+  Future<bool> deleteTransaction(int id) async {
     _setLoading(true);
     _error = null;
 
     try {
       await _transactionService.deleteTransaction(id);
       _transactions.removeWhere((t) => t.id == id);
-      _applyFilters();
-      notifyListeners();
+      _filteredTransactions = List.from(_transactions);
+      _calculateStats();
+      return true;
     } catch (e) {
-      _handleError(e);
+      _error = e.toString().replaceAll('Exception: ', '');
+      debugPrint('Error deleting transaction: $e');
+      return false;
     } finally {
       _setLoading(false);
     }
   }
 
-  Future<List<TransactionResponse>> getAccountTransactions(int accountId) async {
+  TransactionResponse? getTransactionById(int id) {
     try {
-      return await _transactionService.getAccountTransactions(accountId);
+      return _transactions.firstWhere((t) => t.id == id);
     } catch (e) {
-      _handleError(e);
-      return [];
+      return null;
     }
   }
 
-  Future<List<TransactionResponse>> getTransactionsByDateRange(DateTime start, DateTime end) async {
-    try {
-      return await _transactionService.getTransactionsByDateRange(start, end);
-    } catch (e) {
-      _handleError(e);
-      return [];
-    }
+  List<TransactionResponse> getRecentTransactions(int limit) {
+    final sorted = List<TransactionResponse>.from(_transactions)
+      ..sort((a, b) => b.transactionDate.compareTo(a.transactionDate));
+    return sorted.take(limit).toList();
   }
 
-  // Filter actions
-  void setSearchQuery(String query) {
-    _searchQuery = query;
-    _applyFilters();
-  }
-
-  void setTypeFilter(List<String> types) {
-    _selectedTypes = types;
-    _applyFilters();
-  }
-
-  void setCategoryFilter(List<int> categoryIds) {
-    _selectedCategories = categoryIds;
-    _applyFilters();
-  }
-
-  void setAccountFilter(List<int> accountIds) {
-    _selectedAccounts = accountIds;
-    _applyFilters();
-  }
-
-  void setDateRange(DateTime? start, DateTime? end) {
-    _startDate = start;
-    _endDate = end;
-    _applyFilters();
-  }
-
-  void clearFilters() {
-    _searchQuery = '';
-    _selectedTypes = [];
-    _selectedCategories = [];
-    _selectedAccounts = [];
-    _startDate = null;
-    _endDate = null;
-    _filteredTransactions = List.from(_transactions);
-    notifyListeners();
-  }
-
-  void selectTransaction(TransactionResponse? transaction) {
-    _selectedTransaction = transaction;
-    notifyListeners();
-  }
-
-  // Analytics
-  double getTotalIncome(DateTime? start, DateTime? end) {
-    final transactions = _getTransactionsInDateRange(start, end);
-    return transactions
-        .where((t) => t.type == TransactionType.income)
-        .fold(0.0, (sum, t) => sum + t.amount);
-  }
-
-  double getTotalExpense(DateTime? start, DateTime? end) {
-    final transactions = _getTransactionsInDateRange(start, end);
-    return transactions
-        .where((t) => t.type == TransactionType.expense)
-        .fold(0.0, (sum, t) => sum + t.amount);
-  }
-
-  double getNetSavings(DateTime? start, DateTime? end) {
-    return getTotalIncome(start, end) - getTotalExpense(start, end);
-  }
-
-  Map<String, double> getCategoryBreakdown(DateTime? start, DateTime? end) {
-    final transactions = _getTransactionsInDateRange(start, end);
-    final breakdown = <String, double>{};
-
-    for (final transaction in transactions) {
-      if (transaction.type == TransactionType.expense && transaction.categoryName != null) {
-        final category = transaction.categoryName!;
-        breakdown[category] = (breakdown[category] ?? 0) + transaction.amount;
-      }
-    }
-
-    return breakdown;
-  }
-
-  // Private methods
-  void _applyFilters() {
-    _filteredTransactions = _transactions.where((transaction) {
-      // Search filter
-      if (_searchQuery.isNotEmpty) {
-        final matchesSearch = transaction.description
-            .toLowerCase()
-            .contains(_searchQuery.toLowerCase());
-        if (!matchesSearch) return false;
-      }
-
-      // Type filter
-      if (_selectedTypes.isNotEmpty) {
-        if (!_selectedTypes.contains(transaction.type.name)) return false;
-      }
-
-      // Category filter
-      if (_selectedCategories.isNotEmpty) {
-        if (transaction.categoryId == null ||
-            !_selectedCategories.contains(transaction.categoryId)) {
+  void filterTransactions({
+    String? searchQuery,
+    List<TransactionType>? types,
+    DateTime? startDate,
+    DateTime? endDate,
+  }) {
+    _filteredTransactions = _transactions.where((t) {
+      if (searchQuery != null && searchQuery.isNotEmpty) {
+        if (!t.description.toLowerCase().contains(searchQuery.toLowerCase())) {
           return false;
         }
       }
 
-      // Account filter
-      if (_selectedAccounts.isNotEmpty) {
-        if (!_selectedAccounts.contains(transaction.accountId)) return false;
-      }
-
-      // Date range filter
-      if (_startDate != null && _endDate != null) {
-        if (transaction.transactionDate.isBefore(_startDate!) ||
-            transaction.transactionDate.isAfter(_endDate!)) {
+      if (types != null && types.isNotEmpty) {
+        if (!types.contains(t.type)) {
           return false;
         }
+      }
+
+      if (startDate != null && t.transactionDate.isBefore(startDate)) {
+        return false;
+      }
+      if (endDate != null && t.transactionDate.isAfter(endDate)) {
+        return false;
       }
 
       return true;
     }).toList();
+    notifyListeners();
+  }
+  Future<void> loadAccountTransactions(int accountId) async {
+    _setLoading(true);
+    _error = null;
 
+    try {
+      _transactions = await _transactionService.getAccountTransactions(accountId);
+      _filteredTransactions = List.from(_transactions);
+      _calculateStats();
+    } catch (e) {
+      _error = e.toString().replaceAll('Exception: ', '');
+      debugPrint('Error loading account transactions: $e');
+    } finally {
+      _setLoading(false);
+    }
+  }
+
+  void clearFilters() {
+    _filteredTransactions = List.from(_transactions);
     notifyListeners();
   }
 
-  List<TransactionResponse> _getTransactionsInDateRange(DateTime? start, DateTime? end) {
-    if (start == null || end == null) return _transactions;
+  void _calculateStats() {
+    _totalIncome = 0.0;
+    _totalExpense = 0.0;
 
-    return _transactions.where((transaction) {
-      return !transaction.transactionDate.isBefore(start) &&
-          !transaction.transactionDate.isAfter(end);
-    }).toList();
-  }
+    for (var t in _transactions) {
+      if (t.type == TransactionType.income) {
+        _totalIncome += t.amount;
+      } else if (t.type == TransactionType.expense) {
+        _totalExpense += t.amount;
+      }
+    }
 
-  void _handleError(dynamic error) {
-    _error = error.toString();
+    _netBalance = _totalIncome - _totalExpense;
     notifyListeners();
   }
 
@@ -266,11 +194,6 @@ class TransactionProvider with ChangeNotifier {
 
   void clearError() {
     _error = null;
-    notifyListeners();
-  }
-
-  void clearSelection() {
-    _selectedTransaction = null;
     notifyListeners();
   }
 }

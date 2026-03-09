@@ -7,14 +7,14 @@ import 'package:fintrack/src/constants/asset_constants.dart';
 
 class ResetPasswordPage extends StatefulWidget {
   final Function(String token, String newPassword) onResetPassword;
-  final Function() onBackToLogin;
+  final Function() onBackToLogin; // Add this
   final bool isLoading;
   final String token;
 
   const ResetPasswordPage({
     super.key,
     required this.onResetPassword,
-    required this.onBackToLogin,
+    required this.onBackToLogin, // Make required
     this.isLoading = false,
     required this.token,
   });
@@ -45,6 +45,13 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
       return 'Passwords do not match';
     }
     return null;
+  }
+
+  @override
+  void dispose() {
+    _passwordController.dispose();
+    _confirmPasswordController.dispose();
+    super.dispose();
   }
 
   @override
@@ -92,9 +99,9 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
                   children: [
                     AppTextField(
                       controller: _passwordController,
-                      labelText: 'New Password',
+                      label: 'New Password',
                       hintText: 'Enter new password',
-
+                      prefixIcon: const Icon(Icons.lock_outline),
                       obscureText: _obscurePassword,
                       suffixIcon: IconButton(
                         icon: Icon(
@@ -106,15 +113,16 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
                           });
                         },
                       ),
-
-                      textInputAction: TextInputAction.next, label: '',
+                      textInputAction: TextInputAction.next,
+                      validator: FormValidators.validatePassword,
+                      labelText: 'New Password',
                     ),
                     const SizedBox(height: 16),
                     AppTextField(
                       controller: _confirmPasswordController,
-                      labelText: 'Confirm Password',
+                      label: 'Confirm Password',
                       hintText: 'Confirm new password',
-
+                      prefixIcon: const Icon(Icons.lock_outline),
                       obscureText: _obscureConfirmPassword,
                       suffixIcon: IconButton(
                         icon: Icon(
@@ -127,19 +135,27 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
                         },
                       ),
                       validator: _validateConfirmPassword,
-                      textInputAction: TextInputAction.done, label: '',
+                      textInputAction: TextInputAction.done,
+                      onFieldSubmitted: (_) => _submitForm(),
+                      labelText: 'Confirm Password',
                     ),
                     const SizedBox(height: 24),
                     AppButton(
-                      onPressed: _submitForm,
                       text: 'Reset Password',
+                      onPressed: _submitForm,
+                      type: ButtonType.primary,
+                      size: ButtonSize.large,
                       isLoading: widget.isLoading,
-
+                      disabled: widget.isLoading,
+                      fullWidth: true,
                     ),
                     const SizedBox(height: 16),
-                    TextButton(
+                    AppButton(
+                      text: 'Back to Login',
                       onPressed: widget.onBackToLogin,
-                      child: const Text('Back to Login'),
+                      type: ButtonType.text,
+                      size: ButtonSize.medium,
+                      fullWidth: true,
                     ),
                   ],
                 ),

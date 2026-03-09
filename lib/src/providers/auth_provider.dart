@@ -6,7 +6,6 @@ import 'package:fintrack/src/services/api/auth_service.dart';
 import 'package:fintrack/src/services/storage/secure_storage.dart';
 import 'package:fintrack/src/services/storage/preferences_service.dart';
 import 'package:fintrack/src/models/user/user_response.dart';
-import 'package:fintrack/src/services/storage/secure_storage.dart';
 
 class AuthProvider with ChangeNotifier {
   final AuthService _authService;
@@ -34,42 +33,59 @@ class AuthProvider with ChangeNotifier {
   AuthResponse? get authData => _authData;
   UserResponse? get currentUser => _currentUser;
 
-  Future<void> login(String email, String password) async {
+  // Login method
+  Future<bool> login(String email, String password) async {
     _setLoading(true);
     _error = null;
 
     try {
-      final response = await _authService.login(email as LoginRequest);
+      final request = LoginRequest(email: email, password: password);
+      final response = await _authService.login(request);
       await _handleAuthSuccess(response);
+      return true;
     } catch (e) {
       _handleAuthError(e);
+      return false;
     } finally {
       _setLoading(false);
     }
   }
 
-  Future<void> register(String firstName, String lastName, String email, String password) async {
+  // Register method with named parameters
+  Future<bool> register({
+    required String firstName,
+    required String lastName,
+    required String email,
+    required String password,
+  }) async {
     _setLoading(true);
     _error = null;
 
     try {
-      final response = await _authService.register(firstName as RegisterRequest);
+      final request = RegisterRequest(
+        firstName: firstName,
+        lastName: lastName,
+        email: email,
+        password: password,
+      );
+      final response = await _authService.register(request);
       await _handleAuthSuccess(response);
+      return true;
     } catch (e) {
       _handleAuthError(e);
+      return false;
     } finally {
       _setLoading(false);
     }
   }
 
+  // Logout method
   Future<void> logout() async {
     _setLoading(true);
 
     try {
       await _authService.logout();
-      await _clearAuthData();
     } catch (e) {
-
       debugPrint('Logout error: $e');
     } finally {
       await _clearAuthData();
@@ -77,6 +93,7 @@ class AuthProvider with ChangeNotifier {
     }
   }
 
+  // Refresh token method
   Future<void> refreshToken() async {
     try {
       final refreshToken = await _secureStorage.getRefreshToken();
@@ -92,45 +109,53 @@ class AuthProvider with ChangeNotifier {
     }
   }
 
+  // FIXED: Check auth status
   Future<void> checkAuthStatus() async {
     final token = await _secureStorage.getAuthToken();
-    final userData = await _preferences.getUserData();
+    final userData = await _preferences.getUserData(); // This returns UserResponse?
 
     if (token != null && userData != null) {
+      _currentUser = userData; // Already a UserResponse object
       _isAuthenticated = true;
-      _currentUser = userData;
       notifyListeners();
     } else {
       await _clearAuthData();
     }
   }
 
-  Future<void> forgotPassword(String email) async {
+  // Forgot password
+  Future<bool> forgotPassword(String email) async {
     _setLoading(true);
     _error = null;
 
     try {
       await _authService.forgotPassword(email);
+      return true;
     } catch (e) {
       _handleAuthError(e);
+      return false;
     } finally {
       _setLoading(false);
     }
   }
 
-  Future<void> resetPassword(String token, String newPassword) async {
+  // Reset password
+  Future<bool> resetPassword(String token, String newPassword) async {
     _setLoading(true);
     _error = null;
 
     try {
       await _authService.resetPassword(token, newPassword);
+      return true;
     } catch (e) {
       _handleAuthError(e);
+      return false;
     } finally {
       _setLoading(false);
     }
   }
 
+  // FIXED: Handle auth success - Pass UserResponse directly, not toJson()
   Future<void> _handleAuthSuccess(AuthResponse response) async {
     _authData = response;
     _currentUser = response.user;
@@ -138,16 +163,18 @@ class AuthProvider with ChangeNotifier {
 
     await _secureStorage.saveAuthToken(response.accessToken);
     await _secureStorage.saveRefreshToken(response.refreshToken);
-    await _preferences.saveUserData(response.user);
+    await _preferences.saveUserData(response.user); // Pass UserResponse, not toJson()
 
     notifyListeners();
   }
 
+  // Handle auth error
   void _handleAuthError(dynamic error) {
-    _error = error.toString();
+    _error = error.toString().replaceAll('Exception: ', '');
     notifyListeners();
   }
 
+  // Clear auth data
   Future<void> _clearAuthData() async {
     _isAuthenticated = false;
     _authData = null;
@@ -161,11 +188,13 @@ class AuthProvider with ChangeNotifier {
     notifyListeners();
   }
 
+  // Set loading state
   void _setLoading(bool loading) {
     _isLoading = loading;
     notifyListeners();
   }
 
+  // Clear error
   void clearError() {
     _error = null;
     notifyListeners();

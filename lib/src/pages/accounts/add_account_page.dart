@@ -1,17 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import 'package:fintrack/src/widgets/forms/account_form.dart';
 import 'package:fintrack/src/constants/color_constants.dart';
+import 'package:fintrack/src/providers/account_provider.dart';
+import 'package:fintrack/src/utils/enums/account_type.dart';
 
 class AddAccountPage extends StatefulWidget {
-  final Function(
-      String name,
-      String type,
-      double balance,
-      String currency,
-      String? description,
-      ) onCreateAccount;
-
-  const AddAccountPage({super.key, required this.onCreateAccount});
+  const AddAccountPage({super.key}); // Remove the required callback
 
   @override
   State<AddAccountPage> createState() => _AddAccountPageState();
@@ -20,24 +15,35 @@ class AddAccountPage extends StatefulWidget {
 class _AddAccountPageState extends State<AddAccountPage> {
   bool _isLoading = false;
 
-  void _createAccount(
+  Future<void> _createAccount(
       String name,
-      String type,
+      AccountType type,
       double balance,
       String currency,
       String? description,
       ) async {
-    setState(() {
-      _isLoading = true;
-    });
+    setState(() => _isLoading = true);
 
     try {
-      await widget.onCreateAccount(name, type, balance, currency, description);
-      if (mounted) {
+      final provider = Provider.of<AccountProvider>(context, listen: false);
+      final success = await provider.createAccount(
+        name: name,
+        type: type,
+        balance: balance,
+        description: description,
+        currency: currency,
+      );
+
+      if (success && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Account created successfully'),
+            backgroundColor: Colors.green,
+          ),
+        );
         Navigator.of(context).pop();
       }
     } catch (e) {
-      // Handle error
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -47,11 +53,7 @@ class _AddAccountPageState extends State<AddAccountPage> {
         );
       }
     } finally {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-      }
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 

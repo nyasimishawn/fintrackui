@@ -5,7 +5,7 @@ class AppConfig {
   static const String appDescription = 'Personal Finance Tracker';
 
   // API Configuration
-  static const String baseUrl = 'http://localhost:8080';
+  static const String baseUrl = 'http://localhost:8050';
   static const String apiVersion = '/api/v1';
   static const int connectTimeout = 30000; // 30 seconds
   static const int receiveTimeout = 30000; // 30 seconds

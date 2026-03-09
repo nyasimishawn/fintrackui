@@ -262,4 +262,5 @@ enum AccountType {
 
   static List<String> get displayNames =>
       values.map((type) => type.displayName).toList();
+
 }

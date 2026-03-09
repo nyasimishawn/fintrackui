@@ -1,19 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:fintrack/src/widgets/common/app_button.dart';
-import 'package:fintrack/src/utils/validators/form_validators.dart';
 import 'package:fintrack/src/widgets/common/app_text_field.dart';
+import 'package:fintrack/src/utils/validators/form_validators.dart';
+import 'package:fintrack/src/utils/enums/account_type.dart';
 
 class AccountForm extends StatefulWidget {
   final Function(
       String name,
-      String type,
+      AccountType type, // Changed from String to AccountType
       double balance,
       String currency,
       String? description,
       ) onSubmit;
   final bool isLoading;
   final String? initialName;
-  final String? initialType;
+  final AccountType? initialType; // Changed from String? to AccountType?
   final double? initialBalance;
   final String? initialCurrency;
   final String? initialDescription;
@@ -35,31 +36,24 @@ class AccountForm extends StatefulWidget {
 
 class _AccountFormState extends State<AccountForm> {
   final _formKey = GlobalKey<FormState>();
-  final _nameController = TextEditingController();
-  final _balanceController = TextEditingController();
-  final _descriptionController = TextEditingController();
+  late TextEditingController _nameController;
+  late TextEditingController _balanceController;
+  late TextEditingController _descriptionController;
+  late AccountType _selectedType;
+  late String _selectedCurrency;
 
-  String _selectedType = 'CHECKING';
-  String _selectedCurrency = 'USD';
+  final List<String> _currencies = ['USD', 'EUR', 'GBP', 'JPY', 'CAD', 'AUD'];
 
   @override
   void initState() {
     super.initState();
-    if (widget.initialName != null) {
-      _nameController.text = widget.initialName!;
-    }
-    if (widget.initialType != null) {
-      _selectedType = widget.initialType!;
-    }
-    if (widget.initialBalance != null) {
-      _balanceController.text = widget.initialBalance!.toString();
-    }
-    if (widget.initialCurrency != null) {
-      _selectedCurrency = widget.initialCurrency!;
-    }
-    if (widget.initialDescription != null) {
-      _descriptionController.text = widget.initialDescription!;
-    }
+    _nameController = TextEditingController(text: widget.initialName ?? '');
+    _balanceController = TextEditingController(
+      text: widget.initialBalance?.toString() ?? '',
+    );
+    _descriptionController = TextEditingController(text: widget.initialDescription ?? '');
+    _selectedType = widget.initialType ?? AccountType.bank;
+    _selectedCurrency = widget.initialCurrency ?? 'USD';
   }
 
   @override
@@ -72,12 +66,15 @@ class _AccountFormState extends State<AccountForm> {
 
   void _submitForm() {
     if (_formKey.currentState!.validate()) {
+      final balance = double.parse(_balanceController.text);
       widget.onSubmit(
         _nameController.text.trim(),
-        _selectedType,
-        double.parse(_balanceController.text),
+        _selectedType, // Pass AccountType directly
+        balance,
         _selectedCurrency,
-        _descriptionController.text.trim().isEmpty ? null : _descriptionController.text.trim(),
+        _descriptionController.text.trim().isEmpty
+            ? null
+            : _descriptionController.text.trim(),
       );
     }
   }
@@ -88,48 +85,32 @@ class _AccountFormState extends State<AccountForm> {
       key: _formKey,
       child: Column(
         children: [
+          // Account Name
           AppTextField(
             controller: _nameController,
-            labelText: 'Account Name',
-            hintText: 'Enter account name',
-            prefixIcon: Icon(Icons.account_balance_wallet_outlined),
+            label: 'Account Name',
+            hintText: 'e.g., Main Checking',
+            prefixIcon: const Icon(Icons.account_balance),
             validator: FormValidators.validateRequired,
             textInputAction: TextInputAction.next,
-            label: '',
+            labelText: 'Account Name',
           ),
           const SizedBox(height: 16),
-          DropdownButtonFormField<String>(
+
+          // Account Type Dropdown
+          DropdownButtonFormField<AccountType>(
             value: _selectedType,
             decoration: const InputDecoration(
               labelText: 'Account Type',
+              prefixIcon: Icon(Icons.category),
               border: OutlineInputBorder(),
             ),
-            items: const [
-              DropdownMenuItem(
-                value: 'CHECKING',
-                child: Text('Checking Account'),
-              ),
-              DropdownMenuItem(
-                value: 'SAVINGS',
-                child: Text('Savings Account'),
-              ),
-              DropdownMenuItem(
-                value: 'CREDIT_CARD',
-                child: Text('Credit Card'),
-              ),
-              DropdownMenuItem(
-                value: 'CASH',
-                child: Text('Cash'),
-              ),
-              DropdownMenuItem(
-                value: 'INVESTMENT',
-                child: Text('Investment'),
-              ),
-              DropdownMenuItem(
-                value: 'LOAN',
-                child: Text('Loan'),
-              ),
-            ],
+            items: AccountType.values.map((type) {
+              return DropdownMenuItem(
+                value: type,
+                child: Text(type.displayName),
+              );
+            }).toList(),
             onChanged: (value) {
               setState(() {
                 _selectedType = value!;
@@ -137,68 +118,62 @@ class _AccountFormState extends State<AccountForm> {
             },
           ),
           const SizedBox(height: 16),
-          Row(
-            children: [
-              Expanded(
-                flex: 2,
-                child: AppTextField(
-                  controller: _balanceController,
-                  labelText: 'Initial Balance',
-                  hintText: '0.00',
-                  prefixIcon: Icon(Icons.attach_money_outlined),
-                  keyboardType: TextInputType.number,
-                  validator: FormValidators.validateAmount,
-                  textInputAction: TextInputAction.next,
-                  label: '',
-                ),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                flex: 1,
-                child: DropdownButtonFormField<String>(
-                  value: _selectedCurrency,
-                  decoration: const InputDecoration(
-                    labelText: 'Currency',
-                    border: OutlineInputBorder(),
-                  ),
-                  items: const [
-                    DropdownMenuItem(
-                      value: 'USD',
-                      child: Text('USD'),
-                    ),
-                    DropdownMenuItem(
-                      value: 'EUR',
-                      child: Text('EUR'),
-                    ),
-                    DropdownMenuItem(
-                      value: 'GBP',
-                      child: Text('GBP'),
-                    ),
-                  ],
-                  onChanged: (value) {
-                    setState(() {
-                      _selectedCurrency = value!;
-                    });
-                  },
-                ),
-              ),
-            ],
+
+          // Balance
+          AppTextField(
+            controller: _balanceController,
+            label: 'Initial Balance',
+            hintText: '0.00',
+            prefixIcon: const Icon(Icons.attach_money),
+            keyboardType: TextInputType.numberWithOptions(decimal: true),
+            validator: FormValidators.validateAmount,
+            textInputAction: TextInputAction.next,
+            labelText: 'Initial Balance',
           ),
           const SizedBox(height: 16),
+
+          // Currency Dropdown
+          DropdownButtonFormField<String>(
+            value: _selectedCurrency,
+            decoration: const InputDecoration(
+              labelText: 'Currency',
+              prefixIcon: Icon(Icons.currency_exchange),
+              border: OutlineInputBorder(),
+            ),
+            items: _currencies.map((currency) {
+              return DropdownMenuItem(
+                value: currency,
+                child: Text(currency),
+              );
+            }).toList(),
+            onChanged: (value) {
+              setState(() {
+                _selectedCurrency = value!;
+              });
+            },
+          ),
+          const SizedBox(height: 16),
+
+          // Description (Optional)
           AppTextField(
             controller: _descriptionController,
-            labelText: 'Description (Optional)',
-            hintText: 'Add account description',
-            prefixIcon: Icon(Icons.description_outlined),
+            label: 'Description (Optional)',
+            hintText: 'Add any notes about this account',
+            prefixIcon: const Icon(Icons.description),
             maxLines: 3,
             textInputAction: TextInputAction.done,
-            label: '',
+            labelText: 'Description',
           ),
           const SizedBox(height: 24),
+
+          // Submit Button
           AppButton(
+            text: widget.initialName == null ? 'Create Account' : 'Update Account',
             onPressed: _submitForm,
-            text: widget.initialName != null ? 'Update Account' : 'Create Account',
+            type: ButtonType.primary,
+            size: ButtonSize.large,
             isLoading: widget.isLoading,
+            disabled: widget.isLoading,
             fullWidth: true,
           ),
         ],

@@ -1,22 +1,49 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import 'package:fintrack/src/models/transaction/transaction_response.dart';
 import 'package:fintrack/src/constants/color_constants.dart';
 import 'package:fintrack/src/utils/formatters/currency_formatter.dart';
 import 'package:fintrack/src/utils/formatters/date_formatter.dart';
 import 'package:fintrack/src/utils/enums/transaction_type.dart';
+import 'package:fintrack/src/providers/transaction_provider.dart';
+import 'package:fintrack/src/config/routes.dart';
+import 'package:fintrack/src/services/navigation/navigation_service.dart';
 
 class TransactionDetailPage extends StatefulWidget {
-  final TransactionResponse transaction;
+  final int transactionId; // Change to accept ID instead of transaction object
 
-  const TransactionDetailPage({super.key, required this.transaction});
+  const TransactionDetailPage({super.key, required this.transactionId});
 
   @override
   State<TransactionDetailPage> createState() => _TransactionDetailPageState();
 }
 
 class _TransactionDetailPageState extends State<TransactionDetailPage> {
+  TransactionResponse? _transaction;
+  final NavigationService _navigationService = NavigationService();
+
+  @override
+  void initState() {
+    super.initState();
+    _loadTransaction();
+  }
+
+  Future<void> _loadTransaction() async {
+    final provider = Provider.of<TransactionProvider>(context, listen: false);
+    await provider.loadTransactions();
+    setState(() {
+      _transaction = provider.getTransactionById(widget.transactionId);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (_transaction == null) {
+      return const Scaffold(
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Transaction Details'),
@@ -50,23 +77,23 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      _formatAmountForDisplay(widget.transaction.amount, widget.transaction.type),
+                      _formatAmountForDisplay(_transaction!.amount, _transaction!.type),
                       style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                         fontWeight: FontWeight.w700,
-                        color: _getAmountColor(widget.transaction.amount, widget.transaction.type),
+                        color: _getAmountColor(_transaction!.type),
                       ),
                     ),
                     const SizedBox(height: 8),
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                       decoration: BoxDecoration(
-                        color: _getTypeColor(widget.transaction.type).withOpacity(0.1),
+                        color: _getTypeColor(_transaction!.type).withOpacity(0.1),
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Text(
-                        _getTransactionTypeDisplayName(widget.transaction.type),
+                        _transaction!.type.displayName,
                         style: TextStyle(
-                          color: _getTypeColor(widget.transaction.type),
+                          color: _getTypeColor(_transaction!.type),
                           fontWeight: FontWeight.w600,
                           fontSize: 12,
                         ),
@@ -92,15 +119,15 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
                       ),
                     ),
                     const SizedBox(height: 16),
-                    _buildDetailRow('Description', widget.transaction.description),
-                    _buildDetailRow('Date', DateFormatter.formatDate(widget.transaction.transactionDate)),
-                    _buildDetailRow('Account', widget.transaction.accountName),
-                    if (widget.transaction.categoryName != null)
-                      _buildDetailRow('Category', widget.transaction.categoryName!),
-                    if (widget.transaction.toAccountName != null)
-                      _buildDetailRow('To Account', widget.transaction.toAccountName!),
-                    if (widget.transaction.notes != null && widget.transaction.notes!.isNotEmpty)
-                      _buildDetailRow('Notes', widget.transaction.notes!),
+                    _buildDetailRow('Description', _transaction!.description),
+                    _buildDetailRow('Date', DateFormatter.formatDate(_transaction!.transactionDate)),
+                    _buildDetailRow('Account', _transaction!.accountName),
+                    if (_transaction!.categoryName != null)
+                      _buildDetailRow('Category', _transaction!.categoryName!),
+                    if (_transaction!.toAccountName != null)
+                      _buildDetailRow('To Account', _transaction!.toAccountName!),
+                    if (_transaction!.notes != null && _transaction!.notes!.isNotEmpty)
+                      _buildDetailRow('Notes', _transaction!.notes!),
                   ],
                 ),
               ),
@@ -121,9 +148,9 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
                       ),
                     ),
                     const SizedBox(height: 16),
-                    _buildDetailRow('Transaction ID', '#${widget.transaction.id}'),
-                    _buildDetailRow('Created', DateFormatter.formatDateTime(widget.transaction.createdAt)),
-                    _buildDetailRow('Last Updated', DateFormatter.formatDateTime(widget.transaction.updatedAt)),
+                    _buildDetailRow('Transaction ID', '#${_transaction!.id}'),
+                    _buildDetailRow('Created', DateFormatter.formatDateTime(_transaction!.createdAt)),
+                    _buildDetailRow('Last Updated', DateFormatter.formatDateTime(_transaction!.updatedAt)),
                   ],
                 ),
               ),
@@ -167,15 +194,15 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
   String _formatAmountForDisplay(double amount, TransactionType type) {
     switch (type) {
       case TransactionType.income:
-        return CurrencyFormatter.formatWithSign(amount); // This will show +$100.00
+        return '+${CurrencyFormatter.format(amount)}';
       case TransactionType.expense:
-        return CurrencyFormatter.formatWithSign(-amount); // This will show -$100.00
+        return '-${CurrencyFormatter.format(amount)}';
       case TransactionType.transfer:
-        return CurrencyFormatter.format(amount); // This will show $100.00
+        return CurrencyFormatter.format(amount);
     }
   }
 
-  Color _getAmountColor(double amount, TransactionType type) {
+  Color _getAmountColor(TransactionType type) {
     switch (type) {
       case TransactionType.income:
         return AppColors.income;
@@ -197,19 +224,11 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
     }
   }
 
-  String _getTransactionTypeDisplayName(TransactionType type) {
-    switch (type) {
-      case TransactionType.income:
-        return 'Income';
-      case TransactionType.expense:
-        return 'Expense';
-      case TransactionType.transfer:
-        return 'Transfer';
-    }
-  }
-
   void _editTransaction() {
-    // Navigate to edit transaction page
+    _navigationService.pushNamed(
+      Routes.editTransaction,
+      arguments: _transaction!.id,
+    );
   }
 
   void _deleteTransaction() {
@@ -224,10 +243,13 @@ class _TransactionDetailPageState extends State<TransactionDetailPage> {
             child: const Text('Cancel'),
           ),
           TextButton(
-            onPressed: () {
-              // Delete transaction logic
-              Navigator.of(context).pop();
-              Navigator.of(context).pop();
+            onPressed: () async {
+              final provider = Provider.of<TransactionProvider>(context, listen: false);
+              final success = await provider.deleteTransaction(_transaction!.id);
+              if (success && mounted) {
+                Navigator.of(context).pop();
+                Navigator.of(context).pop();
+              }
             },
             child: const Text(
               'Delete',

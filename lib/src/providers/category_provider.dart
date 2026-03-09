@@ -1,167 +1,115 @@
-
 import 'package:flutter/foundation.dart' hide Category;
 import 'package:fintrack/src/models/category/category_response.dart';
-import 'package:fintrack/src/services/api/category_service.dart';
 import 'package:fintrack/src/models/category/category.dart';
+import 'package:fintrack/src/services/api/category_service.dart';
 import 'package:fintrack/src/utils/enums/transaction_type.dart';
-import 'package:fintrack/src/utils/enums/category_type.dart';
-
-
 
 class CategoryProvider with ChangeNotifier {
   final CategoryService _categoryService;
 
-  CategoryProvider({required CategoryService categoryService})
-      : _categoryService = categoryService;
-
-  // State
-  bool _isLoading = false;
-  String? _error;
-  List<CategoryResponse> _categories = [];
   List<CategoryResponse> _userCategories = [];
   List<CategoryResponse> _systemCategories = [];
-  CategoryResponse? _selectedCategory;
+  List<CategoryResponse> _allCategories = [];
+  bool _isLoading = false;
+  String? _error;
+
+  CategoryProvider({
+    required CategoryService categoryService,
+    // Remove SecureStorage if not needed
+  }) : _categoryService = categoryService;
 
   // Getters
-  bool get isLoading => _isLoading;
-  String? get error => _error;
-  List<CategoryResponse> get categories => _categories;
   List<CategoryResponse> get userCategories => _userCategories;
   List<CategoryResponse> get systemCategories => _systemCategories;
-  CategoryResponse? get selectedCategory => _selectedCategory;
+  List<CategoryResponse> get allCategories => _allCategories;
+  bool get isLoading => _isLoading;
+  String? get error => _error;
 
-  // Actions
   Future<void> loadCategories() async {
     _setLoading(true);
     _error = null;
 
     try {
-      final userCats = await _categoryService.getUserCategories();
-      final systemCats = await _categoryService.getSystemCategories();
-
-      _userCategories = userCats;
-      _systemCategories = systemCats;
-      _categories = [...systemCats, ...userCats];
-
-      notifyListeners();
-    } catch (e) {
-      _handleError(e);
-    } finally {
-      _setLoading(false);
-    }
-  }
-
-  Future<void> loadSystemCategories() async {
-    _setLoading(true);
-    _error = null;
-
-    try {
+      _userCategories = await _categoryService.getUserCategories();
       _systemCategories = await _categoryService.getSystemCategories();
-      notifyListeners();
+      _allCategories = [..._userCategories, ..._systemCategories];
     } catch (e) {
-      _handleError(e);
+      _error = e.toString().replaceAll('Exception: ', '');
+      debugPrint('Error loading categories: $e');
     } finally {
       _setLoading(false);
     }
   }
 
-  Future<void> createCategory(Category category) async {
+  Future<bool> createCategory(Category category) async {
     _setLoading(true);
     _error = null;
 
     try {
       final newCategory = await _categoryService.createCategory(category);
       _userCategories.add(newCategory);
-      _categories.add(newCategory);
-      notifyListeners();
+      _allCategories = [..._userCategories, ..._systemCategories];
+      return true;
     } catch (e) {
-      _handleError(e);
+      _error = e.toString().replaceAll('Exception: ', '');
+      debugPrint('Error creating category: $e');
+      return false;
     } finally {
       _setLoading(false);
     }
   }
 
-  Future<void> updateCategory(int id, Category category) async {
+  Future<bool> updateCategory(int id, Category category) async {
     _setLoading(true);
     _error = null;
 
     try {
       final updatedCategory = await _categoryService.updateCategory(id, category);
 
-      // Update in user categories
-      final userIndex = _userCategories.indexWhere((c) => c.id == id);
-      if (userIndex != -1) {
-        _userCategories[userIndex] = updatedCategory;
+      final index = _userCategories.indexWhere((c) => c.id == id);
+      if (index != -1) {
+        _userCategories[index] = updatedCategory;
       }
 
-      // Update in all categories
-      final allIndex = _categories.indexWhere((c) => c.id == id);
-      if (allIndex != -1) {
-        _categories[allIndex] = updatedCategory;
-      }
-
-      notifyListeners();
+      _allCategories = [..._userCategories, ..._systemCategories];
+      return true;
     } catch (e) {
-      _handleError(e);
+      _error = e.toString().replaceAll('Exception: ', '');
+      debugPrint('Error updating category: $e');
+      return false;
     } finally {
       _setLoading(false);
     }
   }
 
-  Future<void> deleteCategory(int id) async {
+  Future<bool> deleteCategory(int id) async {
     _setLoading(true);
     _error = null;
 
     try {
       await _categoryService.deleteCategory(id);
       _userCategories.removeWhere((c) => c.id == id);
-      _categories.removeWhere((c) => c.id == id);
-      notifyListeners();
+      _allCategories = [..._userCategories, ..._systemCategories];
+      return true;
     } catch (e) {
-      _handleError(e);
+      _error = e.toString().replaceAll('Exception: ', '');
+      debugPrint('Error deleting category: $e');
+      return false;
     } finally {
       _setLoading(false);
     }
   }
 
-  Future<List<CategoryResponse>> getCategoriesByType(CategoryType type) async {
-    try {
-      return await _categoryService.getCategoriesByType(type as String);
-    } catch (e) {
-      _handleError(e);
-      return [];
-    }
-  }
-
-  void selectCategory(CategoryResponse? category) {
-    _selectedCategory = category;
-    notifyListeners();
+  List<CategoryResponse> getCategoriesByType(TransactionType type) {
+    return _allCategories.where((c) => c.transactionType == type).toList();
   }
 
   CategoryResponse? getCategoryById(int id) {
     try {
-      return _categories.firstWhere((category) => category.id == id);
+      return _allCategories.firstWhere((c) => c.id == id);
     } catch (e) {
       return null;
     }
-  }
-
-  List<CategoryResponse> getCategoriesForTransactionType(TransactionType transactionType) {
-    final categoryType = transactionType == TransactionType.income
-        ? CategoryType.income
-        : CategoryType.expense;
-
-    return _categories.where((category) => category.type == categoryType).toList();
-  }
-
-  List<CategoryResponse> getDefaultCategories() {
-    return _systemCategories.where((category) => category.isSystem).toList();
-  }
-
-  // Private methods
-  void _handleError(dynamic error) {
-    _error = error.toString();
-    notifyListeners();
   }
 
   void _setLoading(bool loading) {
@@ -171,11 +119,6 @@ class CategoryProvider with ChangeNotifier {
 
   void clearError() {
     _error = null;
-    notifyListeners();
-  }
-
-  void clearSelection() {
-    _selectedCategory = null;
     notifyListeners();
   }
 }

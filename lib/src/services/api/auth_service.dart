@@ -5,6 +5,8 @@ import 'package:fintrack/src/services/api/api_service.dart';
 import 'package:fintrack/src/services/storage/secure_storage.dart';
 import 'package:fintrack/src/config/api_endpoints.dart';
 
+import '../../models/user/user_response.dart';
+
 class AuthService {
   final ApiService _apiService = ApiService();
   final SecureStorage _secureStorage = SecureStorage();
@@ -59,39 +61,41 @@ class AuthService {
     }
   }
 
-  // Refresh access token
-  Future<AuthResponse> refreshToken(refreshtoken) async {
-    try {
-      final refreshToken = await _secureStorage.getRefreshToken();
+  // // Refresh access token
+  // Future<AuthResponse> refreshToken(refreshtoken) async {
+  //   try {
+  //     final refreshToken = await _secureStorage.getRefreshToken();
+  //
+  //     if (refreshToken == null) {
+  //       throw Exception('No refresh token available');
+  //     }
+  //
+  //     final response = await _apiService.post<Map<String, dynamic>>(
+  //       ApiEndpoints.refreshToken,
+  //       body: {'refreshToken': refreshToken},
+  //       fromJsonT: (data) => data as Map<String, dynamic>,
+  //     );
+  //
+  //     if (response.success && response.data != null) {
+  //       final authResponse = AuthResponse.fromJson(response.data!);
+  //
+  //       // Store new tokens
+  //       await _secureStorage.saveAuthToken(authResponse.accessToken);
+  //       await _secureStorage.saveRefreshToken(authResponse.refreshToken);
+  //
+  //       return authResponse;
+  //     } else {
+  //       // Clear tokens if refresh fails
+  //       await logout();
+  //       throw Exception('Session expired. Please login again.');
+  //     }
+  //   } catch (e) {
+  //     await logout();
+  //     rethrow;
+  //   }
+  // }
 
-      if (refreshToken == null) {
-        throw Exception('No refresh token available');
-      }
 
-      final response = await _apiService.post<Map<String, dynamic>>(
-        ApiEndpoints.refreshToken,
-        body: {'refreshToken': refreshToken},
-        fromJsonT: (data) => data as Map<String, dynamic>,
-      );
-
-      if (response.success && response.data != null) {
-        final authResponse = AuthResponse.fromJson(response.data!);
-
-        // Store new tokens
-        await _secureStorage.saveAuthToken(authResponse.accessToken);
-        await _secureStorage.saveRefreshToken(authResponse.refreshToken);
-
-        return authResponse;
-      } else {
-        // Clear tokens if refresh fails
-        await logout();
-        throw Exception('Session expired. Please login again.');
-      }
-    } catch (e) {
-      await logout();
-      rethrow;
-    }
-  }
 
   // Logout user
   Future<void> logout() async {
@@ -190,4 +194,59 @@ class AuthService {
   }
 
   void init() {}
+
+  Future<UserResponse> getCurrentUser() async {
+    try {
+      final token = await getAuthToken();
+      if (token == null) {
+        throw Exception('No authentication token found');
+      }
+
+      final response = await _apiService.get<Map<String, dynamic>>(
+        '/users/me', // Using the endpoint from your API
+        token: token,
+        fromJsonT: (data) => data as Map<String, dynamic>,
+      );
+
+      if (response.success && response.data != null) {
+        return UserResponse.fromJson(response.data!);
+      } else {
+        throw Exception(response.message);
+      }
+    } catch (e) {
+      rethrow;
+    }
+  }
+
+  Future<AuthResponse> refreshToken(String refreshToken) async {
+    try {
+      final storedRefreshToken = await _secureStorage.getRefreshToken();
+
+      if (storedRefreshToken == null) {
+        throw Exception('No refresh token available');
+      }
+
+      final response = await _apiService.post<Map<String, dynamic>>(
+        ApiEndpoints.refreshToken,
+        body: {'refreshToken': storedRefreshToken},
+        fromJsonT: (data) => data as Map<String, dynamic>,
+      );
+
+      if (response.success && response.data != null) {
+        final authResponse = AuthResponse.fromJson(response.data!);
+
+        // Store new tokens
+        await _secureStorage.saveAuthToken(authResponse.accessToken);
+        await _secureStorage.saveRefreshToken(authResponse.refreshToken);
+
+        return authResponse;
+      } else {
+        await logout();
+        throw Exception('Session expired. Please login again.');
+      }
+    } catch (e) {
+      await logout();
+      rethrow;
+    }
+  }
 }

@@ -1,24 +1,51 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import 'package:fintrack/src/models/budget/budget_response.dart';
 import 'package:fintrack/src/constants/color_constants.dart';
 import 'package:fintrack/src/utils/formatters/currency_formatter.dart';
 import 'package:fintrack/src/utils/formatters/date_formatter.dart';
+import 'package:fintrack/src/providers/budget_provider.dart';
+import 'package:fintrack/src/config/routes.dart';
+import 'package:fintrack/src/services/navigation/navigation_service.dart';
 
 class BudgetDetailPage extends StatefulWidget {
-  final BudgetResponse budget;
+  final int budgetId;
 
-  const BudgetDetailPage({super.key, required this.budget});
+  const BudgetDetailPage({super.key, required this.budgetId});
 
   @override
   State<BudgetDetailPage> createState() => _BudgetDetailPageState();
 }
 
 class _BudgetDetailPageState extends State<BudgetDetailPage> {
+  BudgetResponse? _budget;
+  final NavigationService _navigationService = NavigationService();
+
+  @override
+  void initState() {
+    super.initState();
+    _loadBudget();
+  }
+
+  Future<void> _loadBudget() async {
+    final provider = Provider.of<BudgetProvider>(context, listen: false);
+    await provider.loadBudgets();
+    setState(() {
+      _budget = provider.getBudgetById(widget.budgetId);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (_budget == null) {
+      return const Scaffold(
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
+
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.budget.name),
+        title: Text(_budget!.name),
         actions: [
           IconButton(
             icon: const Icon(Icons.edit_outlined),
@@ -49,26 +76,26 @@ class _BudgetDetailPageState extends State<BudgetDetailPage> {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      '${widget.budget.progressPercentage.toStringAsFixed(1)}%',
+                      '${_budget!.progressPercentage.toStringAsFixed(1)}%',
                       style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                         fontWeight: FontWeight.w700,
-                        color: _getProgressColor(widget.budget.progressPercentage),
+                        color: _getProgressColor(_budget!.progressPercentage),
                       ),
                     ),
                     const SizedBox(height: 16),
                     LinearProgressIndicator(
-                      value: widget.budget.progressPercentage / 100,
+                      value: _budget!.progressPercentage / 100,
                       backgroundColor: AppColors.borderLight,
-                      color: _getProgressColor(widget.budget.progressPercentage),
+                      color: _getProgressColor(_budget!.progressPercentage),
                       minHeight: 8,
                     ),
                     const SizedBox(height: 16),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceAround,
                       children: [
-                        _buildBudgetInfo('Budget', '\$${widget.budget.amount}'),
-                        _buildBudgetInfo('Spent', '\$${widget.budget.spentAmount}'),
-                        _buildBudgetInfo('Remaining', '\$${widget.budget.remainingAmount}'),
+                        _buildBudgetInfo('Budget', CurrencyFormatter.format(_budget!.amount)),
+                        _buildBudgetInfo('Spent', CurrencyFormatter.format(_budget!.spentAmount)),
+                        _buildBudgetInfo('Remaining', CurrencyFormatter.format(_budget!.remainingAmount)),
                       ],
                     ),
                   ],
@@ -91,15 +118,15 @@ class _BudgetDetailPageState extends State<BudgetDetailPage> {
                       ),
                     ),
                     const SizedBox(height: 16),
-                    _buildDetailRow('Name', widget.budget.name),
-                    if (widget.budget.description != null)
-                      _buildDetailRow('Description', widget.budget.description!),
-                    _buildDetailRow('Period', '${DateFormatter.formatDate(widget.budget.startDate)} - ${DateFormatter.formatDate(widget.budget.endDate)}'),
-                    _buildDetailRow('Days Remaining', '${widget.budget.daysRemaining} days'),
-                    if (widget.budget.categoryName != null)
-                      _buildDetailRow('Category', widget.budget.categoryName!),
-                    _buildDetailRow('Alert Threshold', '${widget.budget.alertThreshold}%'),
-                    _buildDetailRow('Status', widget.budget.isActive ? 'Active' : 'Inactive'),
+                    _buildDetailRow('Name', _budget!.name),
+                    if (_budget!.description != null)
+                      _buildDetailRow('Description', _budget!.description!),
+                    _buildDetailRow('Period', '${DateFormatter.formatDate(_budget!.startDate)} - ${DateFormatter.formatDate(_budget!.endDate)}'),
+                    _buildDetailRow('Days Remaining', '${_budget!.daysRemaining} days'),
+                    if (_budget!.categoryName != null)
+                      _buildDetailRow('Category', _budget!.categoryName!),
+                    _buildDetailRow('Alert Threshold', '${_budget!.alertThreshold}%'),
+                    _buildDetailRow('Status', _budget!.isActive ? 'Active' : 'Inactive'),
                   ],
                 ),
               ),
@@ -107,9 +134,9 @@ class _BudgetDetailPageState extends State<BudgetDetailPage> {
             const SizedBox(height: 24),
 
             // Budget Alerts
-            if (widget.budget.isNearLimit || widget.budget.isOverBudget) ...[
+            if (_budget!.isNearLimit || _budget!.isOverBudget) ...[
               Card(
-                color: widget.budget.isOverBudget
+                color: _budget!.isOverBudget
                     ? AppColors.error.withOpacity(0.1)
                     : AppColors.warning.withOpacity(0.1),
                 child: Padding(
@@ -117,17 +144,17 @@ class _BudgetDetailPageState extends State<BudgetDetailPage> {
                   child: Row(
                     children: [
                       Icon(
-                        widget.budget.isOverBudget ? Icons.error_outline : Icons.warning_amber_outlined,
-                        color: widget.budget.isOverBudget ? AppColors.error : AppColors.warning,
+                        _budget!.isOverBudget ? Icons.error_outline : Icons.warning_amber_outlined,
+                        color: _budget!.isOverBudget ? AppColors.error : AppColors.warning,
                       ),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Text(
-                          widget.budget.isOverBudget
-                              ? 'You have exceeded your budget by \$${(widget.budget.spentAmount - widget.budget.amount).abs()}'
-                              : 'You are approaching your budget limit (${widget.budget.progressPercentage.toStringAsFixed(1)}%)',
+                          _budget!.isOverBudget
+                              ? 'You have exceeded your budget by ${CurrencyFormatter.format((_budget!.spentAmount - _budget!.amount).abs())}'
+                              : 'You are approaching your budget limit (${_budget!.progressPercentage.toStringAsFixed(1)}%)',
                           style: TextStyle(
-                            color: widget.budget.isOverBudget ? AppColors.error : AppColors.warning,
+                            color: _budget!.isOverBudget ? AppColors.error : AppColors.warning,
                             fontWeight: FontWeight.w500,
                           ),
                         ),
@@ -203,7 +230,7 @@ class _BudgetDetailPageState extends State<BudgetDetailPage> {
   }
 
   void _editBudget() {
-    // Navigate to edit budget page
+    _navigationService.pushNamed(Routes.editBudget, arguments: _budget!.id);
   }
 
   void _deleteBudget() {
@@ -218,10 +245,13 @@ class _BudgetDetailPageState extends State<BudgetDetailPage> {
             child: const Text('Cancel'),
           ),
           TextButton(
-            onPressed: () {
-              // Delete budget logic
-              Navigator.of(context).pop();
-              Navigator.of(context).pop();
+            onPressed: () async {
+              final provider = Provider.of<BudgetProvider>(context, listen: false);
+              final success = await provider.deleteBudget(_budget!.id);
+              if (success && mounted) {
+                Navigator.of(context).pop();
+                Navigator.of(context).pop();
+              }
             },
             child: const Text(
               'Delete',

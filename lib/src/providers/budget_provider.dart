@@ -1,171 +1,125 @@
 import 'package:flutter/foundation.dart';
 import 'package:fintrack/src/models/budget/budget_response.dart';
-import 'package:fintrack/src/services/api/budget_service.dart';
 import 'package:fintrack/src/models/budget/budget_request.dart';
-
+import 'package:fintrack/src/services/api/budget_service.dart';
 
 class BudgetProvider with ChangeNotifier {
   final BudgetService _budgetService;
 
-  BudgetProvider({required BudgetService budgetService})
-      : _budgetService = budgetService;
-
-  // State
-  bool _isLoading = false;
-  String? _error;
   List<BudgetResponse> _budgets = [];
   List<BudgetResponse> _activeBudgets = [];
-  BudgetResponse? _selectedBudget;
+  bool _isLoading = false;
+  String? _error;
+
+  BudgetProvider({
+    required BudgetService budgetService,
+    // Remove SecureStorage if not needed
+  }) : _budgetService = budgetService;
 
   // Getters
-  bool get isLoading => _isLoading;
-  String? get error => _error;
   List<BudgetResponse> get budgets => _budgets;
   List<BudgetResponse> get activeBudgets => _activeBudgets;
-  BudgetResponse? get selectedBudget => _selectedBudget;
+  bool get isLoading => _isLoading;
+  String? get error => _error;
 
-  // Actions
   Future<void> loadBudgets() async {
     _setLoading(true);
     _error = null;
 
     try {
       _budgets = await _budgetService.getUserBudgets();
-      _updateActiveBudgets();
-      notifyListeners();
-    } catch (e) {
-      _handleError(e);
-    } finally {
-      _setLoading(false);
-    }
-  }
-
-  Future<void> loadActiveBudgets() async {
-    _setLoading(true);
-    _error = null;
-
-    try {
       _activeBudgets = await _budgetService.getActiveBudgets();
-      notifyListeners();
     } catch (e) {
-      _handleError(e);
+      _error = e.toString().replaceAll('Exception: ', '');
+      debugPrint('Error loading budgets: $e');
     } finally {
       _setLoading(false);
     }
   }
 
-  Future<void> createBudget(BudgetRequest budget) async {
+  Future<bool> createBudget(BudgetRequest request) async {
     _setLoading(true);
     _error = null;
 
     try {
-      final newBudget = await _budgetService.createBudget(budget);
+      final newBudget = await _budgetService.createBudget(request);
       _budgets.add(newBudget);
-      _updateActiveBudgets();
-      notifyListeners();
+      if (newBudget.isActive) {
+        _activeBudgets.add(newBudget);
+      }
+      return true;
     } catch (e) {
-      _handleError(e);
+      _error = e.toString().replaceAll('Exception: ', '');
+      debugPrint('Error creating budget: $e');
+      return false;
     } finally {
       _setLoading(false);
     }
   }
 
-  Future<void> updateBudget(int id, BudgetRequest budget) async {
+  Future<bool> updateBudget(int id, BudgetRequest request) async {
     _setLoading(true);
     _error = null;
 
     try {
-      final updatedBudget = await _budgetService.updateBudget(id, budget);
+      final updatedBudget = await _budgetService.updateBudget(id, request);
+
       final index = _budgets.indexWhere((b) => b.id == id);
       if (index != -1) {
         _budgets[index] = updatedBudget;
-        _updateActiveBudgets();
-        notifyListeners();
       }
+
+      final activeIndex = _activeBudgets.indexWhere((b) => b.id == id);
+      if (updatedBudget.isActive) {
+        if (activeIndex != -1) {
+          _activeBudgets[activeIndex] = updatedBudget;
+        } else {
+          _activeBudgets.add(updatedBudget);
+        }
+      } else {
+        if (activeIndex != -1) {
+          _activeBudgets.removeAt(activeIndex);
+        }
+      }
+
+      return true;
     } catch (e) {
-      _handleError(e);
+      _error = e.toString().replaceAll('Exception: ', '');
+      debugPrint('Error updating budget: $e');
+      return false;
     } finally {
       _setLoading(false);
     }
   }
 
-  Future<void> deleteBudget(int id) async {
+  Future<bool> deleteBudget(int id) async {
     _setLoading(true);
     _error = null;
 
     try {
       await _budgetService.deleteBudget(id);
       _budgets.removeWhere((b) => b.id == id);
-      _updateActiveBudgets();
-      notifyListeners();
+      _activeBudgets.removeWhere((b) => b.id == id);
+      return true;
     } catch (e) {
-      _handleError(e);
+      _error = e.toString().replaceAll('Exception: ', '');
+      debugPrint('Error deleting budget: $e');
+      return false;
     } finally {
       _setLoading(false);
     }
-  }
-
-  Future<void> recalculateBudgetProgress(int budgetId) async {
-    _setLoading(true);
-    _error = null;
-
-    try {
-      final updatedBudget = await _budgetService.recalculateBudgetProgress(budgetId);
-      final index = _budgets.indexWhere((b) => b.id == budgetId);
-      if (index != -1) {
-        _budgets[index] = updatedBudget;
-        _updateActiveBudgets();
-        notifyListeners();
-      }
-    } catch (e) {
-      _handleError(e);
-    } finally {
-      _setLoading(false);
-    }
-  }
-
-  Future<void> checkBudgetAlerts() async {
-    try {
-      await _budgetService.checkBudgetAlerts();
-      await loadBudgets(); // Reload to get updated alert status
-    } catch (e) {
-      _handleError(e);
-    }
-  }
-
-  void selectBudget(BudgetResponse? budget) {
-    _selectedBudget = budget;
-    notifyListeners();
-  }
-
-  List<BudgetResponse> getOverBudgetBudgets() {
-    return _budgets.where((budget) => budget.isOverBudget).toList();
-  }
-
-  List<BudgetResponse> getNearLimitBudgets() {
-    return _budgets.where((budget) => budget.isNearLimit && !budget.isOverBudget).toList();
-  }
-
-  List<BudgetResponse> getBudgetsByCategory(int categoryId) {
-    return _budgets.where((budget) => budget.categoryId == categoryId).toList();
   }
 
   BudgetResponse? getBudgetById(int id) {
     try {
-      return _budgets.firstWhere((budget) => budget.id == id);
+      return _budgets.firstWhere((b) => b.id == id);
     } catch (e) {
       return null;
     }
   }
 
-  // Private methods
-  void _updateActiveBudgets() {
-    _activeBudgets = _budgets.where((budget) => budget.isActive).toList();
-  }
-
-  void _handleError(dynamic error) {
-    _error = error.toString();
-    notifyListeners();
+  List<BudgetResponse> getAlertingBudgets() {
+    return _activeBudgets.where((b) => b.isNearLimit || b.isOverBudget).toList();
   }
 
   void _setLoading(bool loading) {
@@ -175,11 +129,6 @@ class BudgetProvider with ChangeNotifier {
 
   void clearError() {
     _error = null;
-    notifyListeners();
-  }
-
-  void clearSelection() {
-    _selectedBudget = null;
     notifyListeners();
   }
 }

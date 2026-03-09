@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import 'package:fintrack/src/constants/color_constants.dart';
 import 'package:fintrack/src/constants/asset_constants.dart';
+import 'package:fintrack/src/providers/auth_provider.dart';
+import 'package:fintrack/src/config/routes.dart';
+import 'package:fintrack/src/services/navigation/navigation_service.dart';
 
 class SplashPage extends StatefulWidget {
-  final Function() onInitializationComplete;
-
-  const SplashPage({super.key, required this.onInitializationComplete});
+  const SplashPage({super.key}); // Remove required callback
 
   @override
   State<SplashPage> createState() => _SplashPageState();
@@ -14,6 +16,7 @@ class SplashPage extends StatefulWidget {
 class _SplashPageState extends State<SplashPage> with SingleTickerProviderStateMixin {
   late AnimationController _controller;
   late Animation<double> _animation;
+  final NavigationService _navigationService = NavigationService();
 
   @override
   void initState() {
@@ -31,16 +34,22 @@ class _SplashPageState extends State<SplashPage> with SingleTickerProviderStateM
 
     _controller.forward();
 
-    // Simulate initialization process
-    _initializeApp();
+    // Check authentication status
+    _checkAuthStatus();
   }
 
-  Future<void> _initializeApp() async {
-    // Perform initialization tasks here
+  Future<void> _checkAuthStatus() async {
     await Future.delayed(const Duration(seconds: 2));
 
-    if (mounted) {
-      widget.onInitializationComplete();
+    if (!mounted) return;
+
+    final authProvider = Provider.of<AuthProvider>(context, listen: false);
+    await authProvider.checkAuthStatus();
+
+    if (authProvider.isAuthenticated) {
+      _navigationService.pushReplacementNamed(Routes.dashboard);
+    } else {
+      _navigationService.pushReplacementNamed(Routes.onboarding);
     }
   }
 

@@ -2,17 +2,20 @@ import 'package:flutter/material.dart';
 import 'package:fintrack/src/widgets/common/app_button.dart';
 import 'package:fintrack/src/widgets/common/app_text_field.dart';
 import 'package:fintrack/src/utils/validators/form_validators.dart';
+import 'package:fintrack/src/constants/color_constants.dart';
 
 class RegisterForm extends StatefulWidget {
   final Function(String firstName, String lastName, String email, String password) onRegister;
   final Function() onLogin;
   final bool isLoading;
+  final String? error; // Add this parameter
 
   const RegisterForm({
     super.key,
     required this.onRegister,
     required this.onLogin,
     this.isLoading = false,
+    this.error, // Add this
   });
 
   @override
@@ -64,50 +67,80 @@ class _RegisterFormState extends State<RegisterForm> {
       key: _formKey,
       child: Column(
         children: [
+          // Error message if any
+          if (widget.error != null) ...[
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AppColors.error.withOpacity(0.1),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.error_outline, color: AppColors.error, size: 20),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      widget.error!,
+                      style: TextStyle(
+                        color: AppColors.error,
+                        fontSize: 14,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+          ],
+
           Row(
             children: [
               Expanded(
                 child: AppTextField(
                   controller: _firstNameController,
-                  labelText: 'First Name',
-                  hintText: 'Enter your first name',
-                  prefixIcon: Icon(Icons.person_outline),
-                  validator: (value) => FormValidators.validateName(value, fieldName: 'First name'),
+                  label: 'First Name',
+                  hintText: 'First name',
+                  prefixIcon: const Icon(Icons.person_outline),
                   textInputAction: TextInputAction.next,
-                  label: '',
+                  validator: FormValidators.validateName,
+                  labelText: 'First Name',
                 ),
               ),
-              const SizedBox(width: 16),
+              const SizedBox(width: 12),
               Expanded(
                 child: AppTextField(
                   controller: _lastNameController,
-                  labelText: 'Last Name',
-                  hintText: 'Enter your last name',
-                  prefixIcon: Icon(Icons.person_outline),
-                  validator: (value) => FormValidators.validateName(value, fieldName: 'Last name'),
+                  label: 'Last Name',
+                  hintText: 'Last name',
+                  prefixIcon: const Icon(Icons.person_outline),
                   textInputAction: TextInputAction.next,
-                  label: '',
+                  validator: FormValidators.validateName,
+                  labelText: 'Last Name',
                 ),
               ),
             ],
           ),
           const SizedBox(height: 16),
+
           AppTextField(
             controller: _emailController,
-            labelText: 'Email',
+            label: 'Email',
             hintText: 'Enter your email',
-            prefixIcon: Icon(Icons.email_outlined),
+            prefixIcon: const Icon(Icons.email_outlined),
             keyboardType: TextInputType.emailAddress,
-            validator: FormValidators.validateEmail,
             textInputAction: TextInputAction.next,
-            label: '',
+            validator: FormValidators.validateEmail,
+            onFieldSubmitted: (_) => FocusScope.of(context).nextFocus(),
+            labelText: 'Email',
           ),
           const SizedBox(height: 16),
+
           AppTextField(
             controller: _passwordController,
-            labelText: 'Password',
+            label: 'Password',
             hintText: 'Enter your password',
-            prefixIcon: Icon(Icons.lock_outline),
+            prefixIcon: const Icon(Icons.lock_outline),
             obscureText: _obscurePassword,
             suffixIcon: IconButton(
               icon: Icon(
@@ -119,16 +152,18 @@ class _RegisterFormState extends State<RegisterForm> {
                 });
               },
             ),
-            validator: FormValidators.validatePassword,
             textInputAction: TextInputAction.next,
-            label: '',
+            validator: FormValidators.validatePassword,
+            onFieldSubmitted: (_) => FocusScope.of(context).nextFocus(),
+            labelText: 'Password',
           ),
           const SizedBox(height: 16),
+
           AppTextField(
             controller: _confirmPasswordController,
-            labelText: 'Confirm Password',
+            label: 'Confirm Password',
             hintText: 'Confirm your password',
-            prefixIcon: Icon(Icons.lock_outline),
+            prefixIcon: const Icon(Icons.lock_outline),
             obscureText: _obscureConfirmPassword,
             suffixIcon: IconButton(
               icon: Icon(
@@ -140,26 +175,40 @@ class _RegisterFormState extends State<RegisterForm> {
                 });
               },
             ),
-            validator: _validateConfirmPassword,
             textInputAction: TextInputAction.done,
+            validator: _validateConfirmPassword,
             onFieldSubmitted: (_) => _submitForm(),
-            label: '',
+            labelText: 'Confirm Password',
           ),
           const SizedBox(height: 24),
+
           AppButton(
+            text: 'Register',
             onPressed: _submitForm,
-            text: 'Create Account',
+            type: ButtonType.primary,
+            size: ButtonSize.large,
             isLoading: widget.isLoading,
+            disabled: widget.isLoading,
             fullWidth: true,
           ),
           const SizedBox(height: 16),
+
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const Text('Already have an account?'),
+              const Text(
+                "Already have an account? ",
+                style: TextStyle(color: AppColors.textSecondary),
+              ),
               TextButton(
                 onPressed: widget.onLogin,
-                child: const Text('Sign In'),
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                ),
+                child: const Text(
+                  'Login',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
               ),
             ],
           ),

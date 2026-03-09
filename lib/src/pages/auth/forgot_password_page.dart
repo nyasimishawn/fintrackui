@@ -6,15 +6,15 @@ import 'package:fintrack/src/constants/color_constants.dart';
 import 'package:fintrack/src/constants/asset_constants.dart';
 
 class ForgotPasswordPage extends StatefulWidget {
-  final Function(String email) onResetPassword;
-  final Function() onBackToLogin;
+  final Function(String email) onSubmit;
   final bool isLoading;
+  final String? error;
 
   const ForgotPasswordPage({
     super.key,
-    required this.onResetPassword,
-    required this.onBackToLogin,
+    required this.onSubmit,
     this.isLoading = false,
+    this.error,
   });
 
   @override
@@ -27,8 +27,14 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
 
   void _submitForm() {
     if (_formKey.currentState!.validate()) {
-      widget.onResetPassword(_emailController.text.trim());
+      widget.onSubmit(_emailController.text.trim());
     }
+  }
+
+  @override
+  void dispose() {
+    _emailController.dispose();
+    super.dispose();
   }
 
   @override
@@ -37,7 +43,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
       appBar: AppBar(
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
-          onPressed: widget.onBackToLogin,
+          onPressed: () => Navigator.of(context).pop(),
         ),
       ),
       body: SafeArea(
@@ -70,30 +76,71 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                 ),
               ),
               const SizedBox(height: 40),
+
+              // Error message if any
+              if (widget.error != null) ...[
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppColors.error.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(Icons.error_outline, color: AppColors.error, size: 20),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          widget.error!,
+                          style: TextStyle(
+                            color: AppColors.error,
+                            fontSize: 14,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+              ],
+
               Form(
                 key: _formKey,
                 child: Column(
                   children: [
                     AppTextField(
                       controller: _emailController,
-                      labelText: 'Email',
+                      label: 'Email',
                       hintText: 'Enter your email',
-
+                      prefixIcon: const Icon(Icons.email_outlined),
                       keyboardType: TextInputType.emailAddress,
-
-                      textInputAction: TextInputAction.done, label: '',
+                      textInputAction: TextInputAction.done,
+                      validator: FormValidators.validateEmail,
+                      onFieldSubmitted: (_) => _submitForm(),
+                      labelText: 'Email',
                     ),
                     const SizedBox(height: 24),
-                    AppButton(
-                      onPressed: _submitForm,
-                      text: 'Send Reset Link',
-                      isLoading: widget.isLoading,
 
+                    // Send Reset Link button
+                    AppButton(
+                      text: 'Send Reset Link',
+                      onPressed: _submitForm,
+                      type: ButtonType.primary,
+                      size: ButtonSize.large,
+                      isLoading: widget.isLoading,
+                      disabled: widget.isLoading,
+                      fullWidth: true,
                     ),
+
                     const SizedBox(height: 16),
-                    TextButton(
-                      onPressed: widget.onBackToLogin,
-                      child: const Text('Back to Login'),
+
+                    // Back to Login button
+                    AppButton(
+                      text: 'Back to Login',
+                      onPressed: () => Navigator.of(context).pop(),
+                      type: ButtonType.text,
+                      size: ButtonSize.medium,
+                      fullWidth: true,
                     ),
                   ],
                 ),

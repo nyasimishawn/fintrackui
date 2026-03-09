@@ -2,12 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:fintrack/src/widgets/common/app_button.dart';
 import 'package:fintrack/src/widgets/common/app_text_field.dart';
 import 'package:fintrack/src/utils/validators/form_validators.dart';
+import 'package:fintrack/src/constants/color_constants.dart';
 
 class LoginForm extends StatefulWidget {
   final Function(String email, String password) onLogin;
   final Function() onForgotPassword;
   final Function() onRegister;
   final bool isLoading;
+  final String? error;
+
 
   const LoginForm({
     super.key,
@@ -15,6 +18,7 @@ class LoginForm extends StatefulWidget {
     required this.onForgotPassword,
     required this.onRegister,
     this.isLoading = false,
+    this.error,
   });
 
   @override
@@ -50,22 +54,53 @@ class _LoginFormState extends State<LoginForm> {
       key: _formKey,
       child: Column(
         children: [
+          // Error message if any
+          if (widget.error != null) ...[
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AppColors.error.withOpacity(0.1),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.error_outline, color: AppColors.error, size: 20),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      widget.error!,
+                      style: TextStyle(
+                        color: AppColors.error,
+                        fontSize: 14,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+          ],
+
+          // Email field using AppTextField
           AppTextField(
             controller: _emailController,
-            labelText: 'Email',
+            label: 'Email',
             hintText: 'Enter your email',
-            prefixIcon: Icon(Icons.email_outlined),
+            prefixIcon: const Icon(Icons.email_outlined),
             keyboardType: TextInputType.emailAddress,
-            validator: FormValidators.validateEmail,
             textInputAction: TextInputAction.next,
-            label: '',
+            validator: FormValidators.validateEmail,
+            onFieldSubmitted: (_) => FocusScope.of(context).nextFocus(),
+            labelText: 'Email',
           ),
           const SizedBox(height: 16),
+
+          // Password field using AppTextField
           AppTextField(
             controller: _passwordController,
-            labelText: 'Password',
+            label: 'Password',
             hintText: 'Enter your password',
-            prefixIcon: Icon(Icons.lock_outline),
+            prefixIcon: const Icon(Icons.lock_outline),
             obscureText: _obscurePassword,
             suffixIcon: IconButton(
               icon: Icon(
@@ -77,34 +112,58 @@ class _LoginFormState extends State<LoginForm> {
                 });
               },
             ),
-            validator: FormValidators.validatePassword,
             textInputAction: TextInputAction.done,
+            validator: FormValidators.validatePassword,
             onFieldSubmitted: (_) => _submitForm(),
-            label: '',
+            labelText: 'Password',
           ),
+
           const SizedBox(height: 8),
+
+          // Forgot password link
           Align(
             alignment: Alignment.centerRight,
             child: TextButton(
               onPressed: widget.onForgotPassword,
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              ),
               child: const Text('Forgot Password?'),
             ),
           ),
+
           const SizedBox(height: 24),
+
+          // Login button using AppButton
           AppButton(
+            text: 'Login',
             onPressed: _submitForm,
-            text: 'Sign In',
+            type: ButtonType.primary,
+            size: ButtonSize.large, // large size for full width
             isLoading: widget.isLoading,
-            fullWidth: true,
+            disabled: widget.isLoading,
+            fullWidth: true, // Makes button take full width
           ),
+
           const SizedBox(height: 16),
+
+          // Register link
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const Text("Don't have an account?"),
+              const Text(
+                "Don't have an account? ",
+                style: TextStyle(color: AppColors.textSecondary),
+              ),
               TextButton(
                 onPressed: widget.onRegister,
-                child: const Text('Sign Up'),
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                ),
+                child: const Text(
+                  'Register',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
               ),
             ],
           ),
